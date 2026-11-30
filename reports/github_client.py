@@ -85,7 +85,8 @@ class GithubClient:
             The decoded JSON response
 
         Raises:
-            GithubException
+            GithubException: For a 404 or a 403 response.
+            HTTPError: For other unsuccessful HTTP responses.
         """
         response = self.get(path_segments, self.headers, **params)
 
