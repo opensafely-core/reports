@@ -5,6 +5,8 @@ import requests
 
 from reports.github_client import GithubClient, GithubException
 
+from ..conftest import remove_cache_file_if_exists
+
 
 def test_get_sends_headers_and_query_parameters(httpretty):
     httpretty.register_uri(
@@ -125,3 +127,60 @@ def test_client_without_token(monkeypatch):
     client = GithubClient(use_cache=False)
 
     assert "Authorization" not in client.headers
+
+
+@pytest.mark.parametrize("use_cache", [True, False])
+def test_get_repo_with_cache(httpretty, use_cache):
+
+    client = GithubClient(use_cache=use_cache)
+
+    # set up mock request with valid response and call it
+    httpretty.register_uri(
+        httpretty.GET,
+        "https://api.github.com/repos/test/test-cache",
+        status=200,
+        body=json.dumps({"name": "foo", "description": ""}),
+    )
+    client.get_repo("test", "test-cache")
+
+    # re-mock the repos request to a 404, should raise an exception if called directly
+    httpretty.register_uri(
+        httpretty.GET,
+        "https://api.github.com/repos/test/test-cache",
+        status=404,
+        body=json.dumps({"message": "Not found"}),
+    )
+
+    if use_cache:
+        # The client uses the cached successful response.
+        client.get_repo("test", "test-cache")
+    else:
+        # The client makes another request and receives the 404.
+        with pytest.raises(GithubException, match="Not found"):
+            client.get_repo("test", "test-cache")
+
+
+def test_clear_cache(httpretty):
+    # Mock the requests.
+    httpretty.register_uri(
+        httpretty.GET,
+        "https://api.github.com/repos/test/foo",
+        status=200,
+        body=json.dumps({"name": "foo", "description": ""}),
+    )
+    httpretty.register_uri(httpretty.GET, "https://www.test.com/", status=200)
+
+    # make sure we start with a fresh cache
+    remove_cache_file_if_exists()
+    client = GithubClient(use_cache=True)
+    assert client.session.cache.urls() == []
+
+    repo = client.get_repo("test", "foo")
+    assert len(client.session.cache.urls()) == 1
+
+    client.session.get("https://www.test.com/")
+    assert len(client.session.cache.urls()) == 2
+
+    # Clearing the repository cache leaves the unrelated URL.
+    repo.clear_cache()
+    assert client.session.cache.urls() == ["https://www.test.com/"]
