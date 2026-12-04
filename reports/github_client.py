@@ -1,5 +1,8 @@
 import json
+from base64 import b64decode
+from datetime import datetime
 from os import environ
+from pathlib import Path
 
 import requests
 import requests_cache
@@ -114,3 +117,389 @@ class GithubClient:
         """
         response = self.get_json(["repos", owner, name])
         return GithubRepo(self, owner, name, about=response["description"])
+
+
+class GithubRepoCopy:
+    """
+    Interacts with a Github Repo
+
+    Attributes:
+        client (a GithubClient)
+        owner (str): Repo owner
+        name (str): Repo name
+        about (str): Repo description
+        repo_path_segments (list): base path segments for this repo, generated from owner and name
+    """
+
+    def __init__(self, client, owner, name, about=None):
+        self.client = client
+        self.owner = owner
+        self.name = name
+        self.about = about
+        self.repo_path_segments = ["repos", owner, name]
+        self._url = None
+
+    @property
+    def url(self):
+        """
+        Gets the GitHub URL for this repo
+
+        Returns:
+            the repo URL (str)
+        """
+        if self._url is None:
+            self._url = f"https://github.com/{self.owner}/{self.name}"
+        return self._url
+
+    def get_pull_requests(self, state="open", page=1):
+        """
+        Fetches pull request information for the repo
+
+        Args:
+            state (str): Pull request state to fetch; 'open', 'closed', 'all'
+            page (int): Page to fetch, defaults to 1 (first page).  Max 30 items per page are returned.
+
+        Returns:
+            list of dicts
+        """
+        path_segments = [*self.repo_path_segments, "pulls"]
+        return self.client.get_json(path_segments, state=state, page=page, per_page=30)
+
+    def get_pull_request_count(self, state):
+        """
+        Gets the total pull request count for this repo, fetching multiple pages if necessary.
+
+        Args:
+            state (str): Pull request state to fetch; 'open', 'closed', 'all'
+
+        Returns:
+            int
+        """
+        page = 1
+        pr_count = len(self.get_pull_requests(state=state, page=page))
+        if pr_count < 30:
+            return pr_count
+        total_pr_count = pr_count
+        while pr_count == 30:
+            page += 1
+            pr_count = len(self.get_pull_requests(state=state, page=page))
+            total_pr_count += pr_count
+        return total_pr_count
+
+    @property
+    def open_pull_request_count(self):
+        """
+        Gets count of open pull requests
+
+        Returns:
+            int
+        """
+        return self.get_pull_request_count("open")
+
+    def get_branches(self):
+        """
+        Fetches branch information from repo
+        """
+        path_segments = [*self.repo_path_segments, "branches"]
+        return self.client.get_json(path_segments)
+
+    @property
+    def branch_count(self):
+        """
+        Gets count of open repo branches
+
+        Returns:
+            int
+        """
+        return len(self.get_branches())
+
+    def get_contents(self, path, ref, return_fetch_type=False, from_git_blob=False):
+        """
+        Fetches the contents of a path and ref (branch/commit/tag)
+
+        Args:
+            path (str): path to the file in the repo
+            ref (str): branch/tag/sha
+            return_fetch_type (bool): Also return the fetch type, "content" or "blob"
+            use_git_blob (bool): Fetch the contents via git blob without trying to get
+            contents directly first
+
+        Returns:
+             a single GithubContentFile if the path is a single file, or a list
+            of GithubContentFiles if the path is a folder
+            Optionally returns the fetch type
+
+        """
+        path_segments = [*self.repo_path_segments, "contents", *path.split("/")]
+
+        if from_git_blob:
+            contents = self.get_contents_from_git_blob(path, ref)
+            fetch_type = "blob"
+
+        else:
+            fetch_type = "contents"
+            contents = self.client.get_json(path_segments, ref=ref)
+
+            # If this is a single file response and it's bigger than 1MB GitHub
+            # returns an empty content key.  So get it via its blob instead.
+            if isinstance(contents, dict) and not contents["content"]:
+                contents = self.get_contents_from_git_blob(path, ref)
+                fetch_type = "blob"
+
+        if isinstance(contents, list):
+            contents = [
+                GithubContentFileCopy.from_json({**content}) for content in contents
+            ]
+        else:
+            contents["last_updated"] = self.get_last_updated(path, ref)
+            contents = GithubContentFileCopy.from_json(contents)
+
+        if return_fetch_type:
+            return contents, fetch_type
+        return contents
+
+    def get_parent_contents(self, path, ref):
+        """
+        Fetches the contents of the folder that contains `path`
+
+        Args:
+            path (str): path to the file/folder in the repo
+            ref (str): branch/tag/sha
+
+        Returns:
+            list of GithubContentFile
+        """
+        parent_folder_path = str(Path(path).parent)
+        return self.get_contents(parent_folder_path, ref)
+
+    def get_matching_file_from_parent_contents(self, path, ref):
+        """
+        Given a filepath, return the first matching file from the file's parent folder
+
+        Args:
+            path (str): path to the file in the repo
+            ref (str): branch/tag/sha
+
+        Returns:
+            GithubContentFile
+        """
+        file_name = Path(path).name
+        return next(
+            (
+                content_file
+                for content_file in self.get_parent_contents(path, ref)
+                if content_file.name == file_name
+            ),
+            None,
+        )
+
+    def get_contents_from_git_blob(self, path, ref):
+        """
+        Gets all the content files from the parent folder (this doesn't download the actual
+        content itself, but returns a list of GithubContentFile objects, from which we can
+        obtain sha for the relevant file)
+
+        Args:
+            path (str): path to the file in the repo
+            ref (str): branch/tag/sha
+
+        Returns:
+            dict
+        """
+        # Find the file in the parent folder whose name matches the file we want
+        matching_content_file = self.get_matching_file_from_parent_contents(path, ref)
+        blob = self.get_git_blob(matching_content_file.sha)
+        return blob
+
+    def get_git_blob(self, sha):
+        """
+        Fetches a git blob by sha
+
+        Args:
+            sha (str): commit sha
+
+        Returns:
+            dict
+        """
+        path_segments = [*self.repo_path_segments, "git", "blobs", sha]
+        return self.client.get_json(path_segments)
+
+    def get_commits_for_file(self, path, ref, number_of_commits=1):
+        """
+        Fetches commits for a file (just the latest commit by default)
+
+        Args:
+            path (str): path to the file in the repo
+            ref (str): branch/tag/sha
+            number_of_commits (str): number of commits to return (default 1)
+
+        Returns:
+            list of dicts: one for each commit
+        """
+        path_segments = [*self.repo_path_segments, "commits"]
+        response = self.client.get_json(
+            path_segments, sha=ref, path=path, per_page=number_of_commits
+        )
+        return response
+
+    def get_last_updated(self, path, ref):
+        """
+        Finds the datetime of the last commit for a file
+
+        Args:
+            path (str): path to the file in the repo
+            ref (str): branch/tag/sha
+
+        Returns:
+            datetime: a datetime instance of the last commit's committed date
+        """
+        commits = self.get_commits_for_file(path, ref, number_of_commits=1)
+        last_commit_date = commits[0]["commit"]["committer"]["date"]
+        # GitHub returns UTC timestamps with a trailing Z; normalize it to an
+        # explicit UTC offset so strptime can create an aware datetime with %z.
+        return datetime.strptime(
+            last_commit_date.replace("Z", "+00:00"), "%Y-%m-%dT%H:%M:%S%z"
+        )
+
+    def get_readme(self, tag="main"):
+        """
+        Fetches the README.md of repo
+
+        Args:
+            tag (str): tag that you want the readme for.
+
+        Returns:
+            str: HTML from readme (at ROOT)
+        """
+        path_segments = [*self.repo_path_segments, "readme"]
+        headers = {
+            **self.client.headers,
+            "Accept": "application/vnd.github.v3.html+json",
+        }
+        response = self.client.get(path_segments, headers, ref=tag)
+        return response.content.decode("utf-8")
+
+    def get_repo_details(self):
+        """
+        Fetches the About and Name of the repo
+
+        Returns:
+            dict: 2 key dictionary with about and name as keys
+        """
+        if self.about is None:
+            response = self.client.get_json(self.repo_path_segments)
+            self.about = response["description"]
+        return {"name": self.name, "about": self.about}
+
+    def get_tags(self):
+        """
+        Gets a list of tags associated with a repo
+
+        Returns:
+            List of Dicts (1 per tag), with keys 'tag_name' and 'sha'
+        """
+        path_segments = [*self.repo_path_segments, "tags"]
+        content = self.client.get_json(path_segments)
+        simple_tag_list = [
+            {"tag_name": tag["name"], "sha": tag["commit"]["sha"]} for tag in content
+        ]
+        return simple_tag_list
+
+    def get_commit(self, sha):
+        """
+        Gets details of a specific commit
+
+        Args:
+            sha (str): commit sha
+
+        Returns:
+            Dict: Details of commit, with keys of 'author' and 'date'
+        """
+        path_segments = [*self.repo_path_segments, "git", "commits", sha]
+        content = self.client.get_json(path_segments)
+        return {
+            "author": content["author"]["name"],
+            "date": content["committer"]["date"],
+        }
+
+    def get_contributors(self):
+        """
+        Gets contributors to the repo
+
+        Returns:
+            List of strings, each representing a contributor's login
+        """
+        path_segments = [*self.repo_path_segments, "contributors"]
+        content = self.client.get_json(path_segments)
+        contrib_list = [contrib["login"] for contrib in content]
+        return contrib_list
+
+    def get_topics(self):
+        """
+        Gets the repo's topics.
+
+        If the repo's name and about are also being fetched from GitHub,
+        consider setting `use_cache` to True in the GithubClient to avoid
+        duplicate calls to the repo endpoint.
+
+        Returns:
+            list[str]: list of topics
+        """
+        content = self.client.get_json(self.repo_path_segments)
+        return content["topics"]
+
+    def clear_cache(self):
+        """Clears all request cache urls for this repo"""
+        cached_urls = self.client.session.cache.urls()
+        repo_path = f"{self.owner}/{self.name}".lower()
+        self.client.session.cache.delete(
+            urls=filter(lambda url: repo_path in url.lower(), cached_urls)
+        )
+
+
+class GithubContentFileCopy:
+    """
+    Holds information about a single file in a repo
+
+    Attributes:
+        name (str): filename
+        last_updated (date): Date of last commit
+        content (str): File content
+        sha (str): file sha
+    """
+
+    def __init__(self, name, last_updated, content, sha):
+        self.name = name
+        self.last_updated = last_updated
+        self.content = content
+        self.sha = sha
+
+    @classmethod
+    def from_json(cls, json_input):
+        """
+        Creates an instance of this class from a api response json
+
+        Args:
+            json_input (dict): dict representing a file retrieved by the Github API
+
+        Returns:
+            GithubContentFile
+        """
+        return cls(
+            name=json_input.get("name"),
+            content=json_input.get("content"),
+            last_updated=json_input.get("last_updated"),
+            sha=json_input["sha"],
+        )
+
+    @property
+    def decoded_content(self):
+        """
+        Decodes the base64-encoded content
+
+        Returns:
+            str: decoded content
+        """
+        # self.content may be None when /contents has returned a list of files
+        if self.content:
+            return b64decode(self.content).decode("utf-8")
