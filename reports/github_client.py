@@ -7,7 +7,6 @@ from pathlib import Path
 import requests
 import requests_cache
 from furl import furl
-from osgithub import GithubRepo
 
 
 class GithubException(Exception):
@@ -116,7 +115,7 @@ class GithubClient:
             A GithubRepo for the requested repository.
         """
         response = self.get_json(["repos", owner, name])
-        return GithubRepo(self, owner, name, about=response["description"])
+        return GithubRepoCopy(self, owner, name, about=response["description"])
 
 
 class GithubRepoCopy:
