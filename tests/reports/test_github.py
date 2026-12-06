@@ -3,10 +3,9 @@ from base64 import b64encode
 from datetime import date
 
 import pytest
-from osgithub import GithubRepo
 
 from reports.github import GithubReport
-from reports.github_client import GithubClient, GithubException
+from reports.github_client import GithubClient, GithubException, GithubRepoCopy
 
 from ..factories import ReportFactory
 
@@ -61,7 +60,9 @@ def test_get_normal_html_from_github(httpretty, bennett_org):
         sha="main",
         commit_dates="2021-04-25T10:00:00Z",
     )
-    repo = GithubRepo(GithubClient(use_cache=False), name="test", owner="opensafely")
+    repo = GithubRepoCopy(
+        GithubClient(use_cache=False), name="test", owner="opensafely"
+    )
     report = ReportFactory(
         org=bennett_org, repo="test", branch="main", report_html_file_path="foo.html"
     )
@@ -135,7 +136,7 @@ def test_get_large_html_from_github(bennett_org, httpretty):
         commit_dates="2021-04-25T10:00:00Z",
     )
 
-    repo = GithubRepo(
+    repo = GithubRepoCopy(
         client=GithubClient(use_cache=False), owner="opensafely", name="test"
     )
     report = ReportFactory(
@@ -194,7 +195,7 @@ def test_github_report_get_parent_contents_invalid_folder(bennett_org, httpretty
         status=404,
         body=json.dumps({"message": "Not found"}),
     )
-    repo = GithubRepo(
+    repo = GithubRepoCopy(
         client=GithubClient(use_cache=False), owner="opensafely", name="test-repo"
     )
     report = ReportFactory(
