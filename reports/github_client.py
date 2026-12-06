@@ -31,7 +31,6 @@ class GithubClient:
             expire_after (int): For cached requests, set a global expiry for the session (default = -1; never expires)
             urls_expire_after (dict): Set expiry on specific url patterns (falls back to `expire_after` if no match found), e.g.
             urls_expire_after = {
-                '*/pulls': 60,  # expire requests to get pull requests after 60 secs
                 '*/branches': 60 * 5, # expire requests to get branches after 5 mins
                 '*/commits': 30,  # expire requests to get commits after 30 secs
             }
@@ -115,10 +114,10 @@ class GithubClient:
             A GithubRepo for the requested repository.
         """
         response = self.get_json(["repos", owner, name])
-        return GithubRepoCopy(self, owner, name, about=response["description"])
+        return GithubRepo(self, owner, name, about=response["description"])
 
 
-class GithubRepoCopy:
+class GithubRepo:
     """
     Interacts with a Github Repo
 
@@ -149,68 +148,6 @@ class GithubRepoCopy:
         if self._url is None:
             self._url = f"https://github.com/{self.owner}/{self.name}"
         return self._url
-
-    def get_pull_requests(self, state="open", page=1):
-        """
-        Fetches pull request information for the repo
-
-        Args:
-            state (str): Pull request state to fetch; 'open', 'closed', 'all'
-            page (int): Page to fetch, defaults to 1 (first page).  Max 30 items per page are returned.
-
-        Returns:
-            list of dicts
-        """
-        path_segments = [*self.repo_path_segments, "pulls"]
-        return self.client.get_json(path_segments, state=state, page=page, per_page=30)
-
-    def get_pull_request_count(self, state):
-        """
-        Gets the total pull request count for this repo, fetching multiple pages if necessary.
-
-        Args:
-            state (str): Pull request state to fetch; 'open', 'closed', 'all'
-
-        Returns:
-            int
-        """
-        page = 1
-        pr_count = len(self.get_pull_requests(state=state, page=page))
-        if pr_count < 30:
-            return pr_count
-        total_pr_count = pr_count
-        while pr_count == 30:
-            page += 1
-            pr_count = len(self.get_pull_requests(state=state, page=page))
-            total_pr_count += pr_count
-        return total_pr_count
-
-    @property
-    def open_pull_request_count(self):
-        """
-        Gets count of open pull requests
-
-        Returns:
-            int
-        """
-        return self.get_pull_request_count("open")
-
-    def get_branches(self):
-        """
-        Fetches branch information from repo
-        """
-        path_segments = [*self.repo_path_segments, "branches"]
-        return self.client.get_json(path_segments)
-
-    @property
-    def branch_count(self):
-        """
-        Gets count of open repo branches
-
-        Returns:
-            int
-        """
-        return len(self.get_branches())
 
     def get_contents(self, path, ref, return_fetch_type=False, from_git_blob=False):
         """
@@ -247,11 +184,11 @@ class GithubRepoCopy:
 
         if isinstance(contents, list):
             contents = [
-                GithubContentFileCopy.from_json({**content}) for content in contents
+                GithubContentFile.from_json({**content}) for content in contents
             ]
         else:
             contents["last_updated"] = self.get_last_updated(path, ref)
-            contents = GithubContentFileCopy.from_json(contents)
+            contents = GithubContentFile.from_json(contents)
 
         if return_fetch_type:
             return contents, fetch_type
@@ -360,93 +297,6 @@ class GithubRepoCopy:
             last_commit_date.replace("Z", "+00:00"), "%Y-%m-%dT%H:%M:%S%z"
         )
 
-    def get_readme(self, tag="main"):
-        """
-        Fetches the README.md of repo
-
-        Args:
-            tag (str): tag that you want the readme for.
-
-        Returns:
-            str: HTML from readme (at ROOT)
-        """
-        path_segments = [*self.repo_path_segments, "readme"]
-        headers = {
-            **self.client.headers,
-            "Accept": "application/vnd.github.v3.html+json",
-        }
-        response = self.client.get(path_segments, headers, ref=tag)
-        return response.content.decode("utf-8")
-
-    def get_repo_details(self):
-        """
-        Fetches the About and Name of the repo
-
-        Returns:
-            dict: 2 key dictionary with about and name as keys
-        """
-        if self.about is None:
-            response = self.client.get_json(self.repo_path_segments)
-            self.about = response["description"]
-        return {"name": self.name, "about": self.about}
-
-    def get_tags(self):
-        """
-        Gets a list of tags associated with a repo
-
-        Returns:
-            List of Dicts (1 per tag), with keys 'tag_name' and 'sha'
-        """
-        path_segments = [*self.repo_path_segments, "tags"]
-        content = self.client.get_json(path_segments)
-        simple_tag_list = [
-            {"tag_name": tag["name"], "sha": tag["commit"]["sha"]} for tag in content
-        ]
-        return simple_tag_list
-
-    def get_commit(self, sha):
-        """
-        Gets details of a specific commit
-
-        Args:
-            sha (str): commit sha
-
-        Returns:
-            Dict: Details of commit, with keys of 'author' and 'date'
-        """
-        path_segments = [*self.repo_path_segments, "git", "commits", sha]
-        content = self.client.get_json(path_segments)
-        return {
-            "author": content["author"]["name"],
-            "date": content["committer"]["date"],
-        }
-
-    def get_contributors(self):
-        """
-        Gets contributors to the repo
-
-        Returns:
-            List of strings, each representing a contributor's login
-        """
-        path_segments = [*self.repo_path_segments, "contributors"]
-        content = self.client.get_json(path_segments)
-        contrib_list = [contrib["login"] for contrib in content]
-        return contrib_list
-
-    def get_topics(self):
-        """
-        Gets the repo's topics.
-
-        If the repo's name and about are also being fetched from GitHub,
-        consider setting `use_cache` to True in the GithubClient to avoid
-        duplicate calls to the repo endpoint.
-
-        Returns:
-            list[str]: list of topics
-        """
-        content = self.client.get_json(self.repo_path_segments)
-        return content["topics"]
-
     def clear_cache(self):
         """Clears all request cache urls for this repo"""
         cached_urls = self.client.session.cache.urls()
@@ -456,7 +306,7 @@ class GithubRepoCopy:
         )
 
 
-class GithubContentFileCopy:
+class GithubContentFile:
     """
     Holds information about a single file in a repo
 

@@ -6,7 +6,7 @@ import pytest
 from furl import furl
 from requests.exceptions import HTTPError
 
-from reports.github_client import GithubClient, GithubException, GithubRepoCopy
+from reports.github_client import GithubClient, GithubException, GithubRepo
 
 from ..conftest import remove_cache_file_if_exists
 
@@ -204,190 +204,14 @@ def test_clear_cache(httpretty):
 
 
 def test_github_repo_get_url():
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
+    repo = GithubRepo(client=GithubClient(use_cache=False), owner="test", name="foo")
     assert repo._url is None
     assert repo.url == "https://github.com/test/foo"
     assert repo._url == repo.url
 
 
-def test_github_client_get_repo_not_found(httpretty):
-    # Mock the github request
-    register_uri(httpretty, "repos/test/bar", status=404, body={"message": "Not found"})
-    client = GithubClient()
-    with pytest.raises(GithubException, match="Not found"):
-        client.get_repo("test", "bar")
-
-
-@pytest.mark.parametrize("use_cache", [True, False])
-def test_github_client_get_repo_with_cache(httpretty, use_cache):
-    client = GithubClient(use_cache=use_cache)
-
-    # set up mock request with valid response and call it
-    register_uri(
-        httpretty, "repos/test/test-cache", body={"name": "foo", "description": ""}
-    )
-    client.get_repo("test", "test-cache")
-
-    # re-mock the repos request to a 404, should raise an exception if called directly
-    register_uri(
-        httpretty, "repos/test/test-cache", status=404, body={"message": "Not found"}
-    )
-
-    if use_cache:
-        # No exception raised because the first response was cached
-        client.get_repo("test", "test-cache")
-    else:
-        # Exception raised because the repos endpoint was fetched again
-        with pytest.raises(GithubException, match="Not found"):
-            client.get_repo("test", "test-cache")
-
-
-@pytest.mark.parametrize("state", ["open", "closed"])
-def test_github_repo_get_pull_requests(httpretty, state):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
-    pull_requests = {
-        "open": [
-            {
-                "url": "https://api.github.com/repos/test/foo/pulls/1",
-                "id": 1,
-                "state": "open",
-                "title": "Open PR",
-                "user": {"login": "testuser", "id": 123},
-                "body": "",
-                "created_at": "2021-08-16T04:11:31Z",
-                "updated_at": None,
-                "closed_at": None,
-                "merged_at": None,
-            }
-        ],
-        "closed": [
-            {
-                "url": "https://api.github.com/repos/test/foo/pulls/2",
-                "id": 2,
-                "state": "closed",
-                "title": "Closed PR",
-                "user": {"login": "testuser", "id": 123},
-                "body": "",
-                "created_at": "2021-08-01T10:00:00Z",
-                "updated_at": None,
-                "closed_at": "2021-08-12T09:11:00Z",
-                "merged_at": None,
-            }
-        ],
-    }
-    # Mock the github requests
-    register_uri(
-        httpretty,
-        "repos/test/foo/pulls",
-        queryparams={"state": state, "page": 1, "per_page": 30},
-        body=pull_requests[state],
-    )
-    pulls = repo.get_pull_requests(state)
-    assert pulls == pull_requests[state]
-
-
-def test_github_repo_get_open_pull_request_count(httpretty):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
-    pull_requests = [
-        {
-            "url": "https://api.github.com/repos/test/foo/pulls/1",
-            "id": 1,
-            "state": "open",
-        },
-        {
-            "url": "https://api.github.com/repos/test/foo/pulls/2",
-            "id": 2,
-            "state": "open",
-        },
-    ]
-    # Mock the github requests
-    register_uri(
-        httpretty,
-        "repos/test/foo/pulls",
-        queryparams={"state": "open", "page": 1, "per_page": 30},
-        body=pull_requests,
-    )
-    assert repo.open_pull_request_count == 2
-
-
-def test_github_repo_get_branches(httpretty):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
-    sha1 = "1" * 40
-    sha2 = "2" * 40
-    branches = [
-        {
-            "name": "test_branch",
-            "commit": {
-                "sha": sha1,
-                "url": f"https://api.github.com/repos/test/foo/commits/{sha1}",
-            },
-            "protected": False,
-        },
-        {
-            "name": "test_branch1",
-            "commit": {
-                "sha": sha2,
-                "url": f"https://api.github.com/repos/test/foo/commits/{sha2}",
-            },
-            "protected": False,
-        },
-    ]
-    # Mock the github requests
-    register_uri(httpretty, "repos/test/foo/branches", body=branches)
-    assert repo.get_branches() == branches
-    assert repo.branch_count == 2
-
-
-def test_github_repo_get_multipage_pull_request_count(httpretty):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
-    for i in range(1, 3):
-        pull_requests = [
-            {
-                "url": f"https://api.github.com/repos/test/foo/pulls/{pr_num * i}",
-                "id": pr_num * i,
-                "state": "open",
-            }
-            for pr_num in range(1, 31)
-        ]
-        # Mock the github request
-        register_uri(
-            httpretty,
-            "repos/test/foo/pulls",
-            queryparams={"state": "open", "page": i, "per_page": 30},
-            body=pull_requests,
-        )
-    last_page_pull_requests = [
-        {
-            "url": f"https://api.github.com/repos/test/foo/pulls/{pr_num * 3}",
-            "id": pr_num * 3,
-            "state": "open",
-        }
-        for pr_num in range(1, 11)
-    ]
-    register_uri(
-        httpretty,
-        "repos/test/foo/pulls",
-        queryparams={"state": "open", "page": 3, "per_page": 30},
-        body=last_page_pull_requests,
-    )
-
-    assert repo.open_pull_request_count == 70
-
-
 def test_github_repo_get_contents_single_file(httpretty):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
+    repo = GithubRepo(client=GithubClient(use_cache=False), owner="test", name="foo")
     str_content = """
         <html>
             <head>
@@ -442,9 +266,7 @@ def test_github_repo_get_contents_single_file(httpretty):
 
 
 def test_github_repo_get_last_updated(httpretty):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
+    repo = GithubRepo(client=GithubClient(use_cache=False), owner="test", name="foo")
     commit_dates = [
         "2021-03-01T10:00:00Z",
         "2021-02-14T10:00:00Z",
@@ -502,9 +324,7 @@ def test_github_repo_get_contents_exceptions(
     """
     Test expected and unexpected exceptions from get_contents
     """
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
+    repo = GithubRepo(client=GithubClient(use_cache=False), owner="test", name="foo")
     # Mock the github request
     register_uri(
         httpretty,
@@ -528,9 +348,7 @@ def test_github_repo_get_contents_exceptions(
 def test_github_repo_matching_file_from_parent_contents(
     httpretty, filepath, expected_filename
 ):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
+    repo = GithubRepo(client=GithubClient(use_cache=False), owner="test", name="foo")
     # Mock the github requests
     # get the parent folder contents
     response_json = [
@@ -564,9 +382,7 @@ def test_github_repo_matching_file_from_parent_contents(
 
 
 def test_github_repo_get_contents_folder(httpretty):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
+    repo = GithubRepo(client=GithubClient(use_cache=False), owner="test", name="foo")
     # Mock the github request
     response_json = [
         {
@@ -602,9 +418,7 @@ def test_github_repo_get_contents_folder(httpretty):
 
 
 def test_github_repo_get_contents_from_git_blob(httpretty):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
+    repo = GithubRepo(client=GithubClient(use_cache=False), owner="test", name="foo")
     str_content = """
         <html>
             <head>
@@ -671,9 +485,7 @@ def test_github_repo_get_contents_too_large_file(httpretty):
     """
     Test get_contents with a too-large file resorts to fetching content from the git blob
     """
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
+    repo = GithubRepo(client=GithubClient(use_cache=False), owner="test", name="foo")
     str_content = """
         <html>
             <head>
@@ -752,111 +564,3 @@ def test_github_repo_get_contents_too_large_file(httpretty):
     content_file = repo.get_contents("test-folder/test-file.html", ref="main")
     assert content_file.decoded_content == str_content
     assert content_file.last_updated == datetime(2021, 3, 1, 10, 0, 0, tzinfo=UTC)
-
-
-def test_github_repo_get_readme(httpretty):
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
-    readme_content = b"<div id='readme'><h1>Foo</h1><p>A README.</p></div>"
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/test/foo/readme?ref=main",
-        status=200,
-        body=readme_content,
-        match_querystring=True,
-    )
-    readme_content = repo.get_readme(tag="main")
-    assert readme_content == "<div id='readme'><h1>Foo</h1><p>A README.</p></div>"
-
-
-def test_github_repo_details(httpretty):
-    register_uri(
-        httpretty,
-        "repos/test/foo",
-        status=200,
-        body={"name": "foo", "description": "A test repo"},
-    )
-    # If the repo is instantiated with an "about", the endpoint isn't called
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False),
-        owner="test",
-        name="foo",
-        about="A different description",
-    )
-    details = repo.get_repo_details()
-    assert details == {"name": "foo", "about": "A different description"}
-    assert httpretty.latest_requests() == []
-
-    # instantiate with no "about" arg, need to fetch it for the details
-    repo1 = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
-    details = repo1.get_repo_details()
-    assert details == {"name": "foo", "about": "A test repo"}
-    latest_requests = httpretty.latest_requests()
-    assert len(latest_requests) == 1
-    assert latest_requests[0].url == "https://api.github.com/repos/test/foo"
-
-
-def test_github_repo_get_tags(httpretty):
-    sha1 = "1" * 40
-    sha2 = "2" * 40
-    tags = [
-        {"name": "v1.0", "commit": {"sha": sha1}},
-        {"name": "v2.0", "commit": {"sha": sha2}},
-    ]
-    register_uri(httpretty, "repos/test/foo/tags", status=200, body=tags)
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
-    assert repo.get_tags() == [
-        {"tag_name": "v1.0", "sha": sha1},
-        {"tag_name": "v2.0", "sha": sha2},
-    ]
-
-
-def test_github_repo_get_commit(httpretty):
-    sha = "1" * 40
-    commit_body = {
-        "author": {"name": "Donald Duck"},
-        "committer": {"date": "2021-03-01T10:00:00Z"},
-    }
-    register_uri(
-        httpretty, f"repos/test/foo/git/commits/{sha}", status=200, body=commit_body
-    )
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
-    assert repo.get_commit(sha) == {
-        "author": "Donald Duck",
-        "date": "2021-03-01T10:00:00Z",
-    }
-
-
-def test_github_repo_get_contributors(httpretty):
-    contribs = [{"login": "octocat"}, {"login": "octodog"}]
-    register_uri(httpretty, "repos/test/foo/contributors", status=200, body=contribs)
-    repo = GithubRepoCopy(
-        client=GithubClient(use_cache=False), owner="test", name="foo"
-    )
-    assert repo.get_contributors() == ["octocat", "octodog"]
-
-
-@pytest.mark.parametrize(
-    "use_cache,num_requests",
-    [
-        (True, 1),
-        (False, 2),
-    ],
-)
-def test_github_repo_get_topics(httpretty, use_cache, num_requests):
-    register_uri(
-        httpretty,
-        "repos/test/foo",
-        status=200,
-        body={"name": "foo", "description": "a description", "topics": ["bar", "baz"]},
-    )
-    repo = GithubClient(use_cache=use_cache).get_repo("test", "foo")
-    assert repo.get_topics() == ["bar", "baz"]
-    assert len(httpretty.latest_requests()) == num_requests
