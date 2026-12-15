@@ -587,3 +587,62 @@ def test_github_repo_get_parent_contents(httpretty, path, parent_path):
 
     assert contents[0].name == "report.html"
     assert contents[1].name == "another.html"
+
+
+def test_get_contents_from_git_blob(httpretty):
+    repo = GithubRepo(
+        client=GithubClient(use_cache=False),
+        owner="test",
+        name="foo",
+    )
+
+    # The parent folder contains the file and its blob SHA.
+    register_uri(
+        httpretty,
+        "repos/test/foo/contents/test-folder",
+        queryparams={"ref": "main"},
+        body=[
+            {"name": "report.html", "sha": "abcd1234"},
+        ],
+    )
+
+    # GitHub returns the blob for that SHA.
+    blob_response = {
+        "sha": "abcd1234",
+        "encoding": "base64",
+        "content": "SGVsbG8=",
+    }
+    register_uri(
+        httpretty,
+        "repos/test/foo/git/blobs/abcd1234",
+        body=blob_response,
+    )
+
+    result = repo.get_contents_from_git_blob(
+        "test-folder/report.html",
+        "main",
+    )
+
+    assert result == blob_response
+
+
+def test_get_git_blob(httpretty):
+    repo = GithubRepo(
+        client=GithubClient(use_cache=False),
+        owner="test",
+        name="foo",
+    )
+    blob_response = {
+        "sha": "abcd1234",
+        "encoding": "base64",
+        "content": "SGVsbG8=",
+    }
+    register_uri(
+        httpretty,
+        "repos/test/foo/git/blobs/abcd1234",
+        body=blob_response,
+    )
+
+    blob = repo.get_git_blob("abcd1234")
+
+    assert blob == blob_response
