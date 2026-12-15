@@ -283,6 +283,27 @@ def test_github_repo_get_last_updated(httpretty):
     assert last_updated == datetime(2021, 3, 1, 10, 0, 0, tzinfo=UTC)
 
 
+def test_get_last_updated_without_commits(httpretty):
+    repo = GithubRepo(
+        client=GithubClient(use_cache=False),
+        owner="test",
+        name="foo",
+    )
+
+    httpretty.register_uri(
+        httpretty.GET,
+        "https://api.github.com/repos/test/foo/commits",
+        status=200,
+        body=json.dumps([]),
+    )
+
+    with pytest.raises(
+        GithubException,
+        match="No commits found for 'test-folder/test-file.html' at ref 'main'",
+    ):
+        repo.get_last_updated("test-folder/test-file.html", "main")
+
+
 @pytest.mark.parametrize(
     "status_code,body,expected_exception,expected_match",
     [
@@ -646,3 +667,34 @@ def test_get_git_blob(httpretty):
     blob = repo.get_git_blob("abcd1234")
 
     assert blob == blob_response
+
+
+def test_get_commits_for_file(httpretty):
+    repo = GithubRepo(
+        client=GithubClient(use_cache=False),
+        owner="test",
+        name="foo",
+    )
+
+    commits_response = [
+        {"commit": {"committer": {"date": "2021-03-01T10:00:00Z"}}},
+        {"commit": {"committer": {"date": "2021-02-14T10:00:00Z"}}},
+    ]
+    register_uri(
+        httpretty,
+        "repos/test/foo/commits",
+        queryparams={
+            "sha": "main",
+            "path": "test-folder/report.html",
+            "per_page": 2,
+        },
+        body=commits_response,
+    )
+
+    commits = repo.get_commits_for_file(
+        path="test-folder/report.html",
+        ref="main",
+        number_of_commits=2,
+    )
+
+    assert commits == commits_response
