@@ -22,7 +22,6 @@ dependencies = [
     "furl>=2.1.4",
     "gunicorn>=26.0.0",
     "lxml[html-clean]>=6.1.1",
-    "osgithub>=0.8.0",
     "requests-cache>=1.3.3",
     "sentry-sdk>=3.0.2",
     "whitenoise[brotli]>=6.12.0",
