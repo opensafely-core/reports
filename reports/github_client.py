@@ -205,7 +205,8 @@ class GithubRepo:
             ref (str): branch/tag/sha
 
         Returns:
-            GithubContentFile
+            GithubContentFile | None: The first matching file, or None if the parent
+            folder contains no entry with that name.
         """
         file_name = Path(path).name
         return next(
@@ -228,7 +229,7 @@ class GithubRepo:
             ref (str): branch/tag/sha
 
         Returns:
-            dict
+            dict: The Git blob response from GitHub.
         """
         # Find the file in the parent folder whose name matches the file we want
         matching_content_file = self.get_matching_file_from_parent_contents(path, ref)
@@ -240,7 +241,7 @@ class GithubRepo:
         Fetches a git blob by sha
 
         Args:
-            sha (str): commit sha
+            sha (str): blob sha
 
         Returns:
             dict
