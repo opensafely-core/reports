@@ -336,10 +336,10 @@ class GithubContentFile:
     @property
     def decoded_content(self):
         """
-        Decodes the base64-encoded content
+        Decode the file's base64 content as UTF-8
 
         Returns:
-            str: decoded content
+            str | None: The decoded content, or None when no content is present.
         """
         # self.content may be None when /contents has returned a list of files
         if self.content:

@@ -6,7 +6,12 @@ import pytest
 from furl import furl
 from requests.exceptions import HTTPError
 
-from reports.github_client import GithubClient, GithubException, GithubRepo
+from reports.github_client import (
+    GithubClient,
+    GithubContentFile,
+    GithubException,
+    GithubRepo,
+)
 
 from ..conftest import remove_cache_file_if_exists
 
@@ -698,3 +703,39 @@ def test_get_commits_for_file(httpretty):
     )
 
     assert commits == commits_response
+
+
+def test_github_content_file_from_json():
+    last_updated = datetime(2021, 3, 1, 10, 0, 0, tzinfo=UTC)
+    response = {
+        "name": "report.html",
+        "content": "SGVsbG8=",
+        "last_updated": last_updated,
+        "sha": "abcd1234",
+    }
+
+    file = GithubContentFile.from_json(response)
+
+    assert file.name == "report.html"
+    assert file.content == "SGVsbG8="
+    assert file.last_updated == last_updated
+    assert file.sha == "abcd1234"
+
+
+@pytest.mark.parametrize(
+    "content, expected",
+    [
+        ("SGVsbG8=", "Hello"),
+        (None, None),
+        ("", None),
+    ],
+)
+def test_github_content_file_decoded_content(content, expected):
+    file = GithubContentFile(
+        name="report.html",
+        last_updated=None,
+        content=content,
+        sha="abcd1234",
+    )
+
+    assert file.decoded_content == expected
