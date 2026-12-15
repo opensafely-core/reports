@@ -25,7 +25,7 @@ def register_uri(httpretty, path, queryparams=None, status=200, body=None):
         httpretty.GET,
         url.url,
         status=status,
-        body=json.dumps(body or ""),
+        body=json.dumps(body if body is not None else ""),
         match_querystring=True,
     )
 
@@ -55,11 +55,11 @@ def test_get_sends_headers_and_query_parameters(httpretty):
 
 
 def test_get_returns_error_response(httpretty):
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/opensafely/missing",
+    register_uri(
+        httpretty,
+        "repos/opensafely/missing",
         status=404,
-        body=json.dumps({"message": "Not Found"}),
+        body={"message": "Not Found"},
     )
 
     client = GithubClient(use_cache=False)
@@ -73,11 +73,10 @@ def test_get_returns_error_response(httpretty):
 
 
 def test_get_json_returns_decoded_response(httpretty):
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/opensafely/test",
-        status=200,
-        body=json.dumps({"name": "test"}),
+    register_uri(
+        httpretty,
+        "repos/opensafely/test",
+        body={"name": "test"},
     )
 
     client = GithubClient(use_cache=False)
@@ -86,11 +85,11 @@ def test_get_json_returns_decoded_response(httpretty):
 
 
 def test_get_json_raises_for_rate_limit(httpretty):
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/opensafely/test",
+    register_uri(
+        httpretty,
+        "repos/opensafely/test",
         status=403,
-        body=json.dumps({"message": "API rate limit exceeded"}),
+        body={"message": "API rate limit exceeded"},
     )
 
     client = GithubClient(use_cache=False)
@@ -100,11 +99,11 @@ def test_get_json_raises_for_rate_limit(httpretty):
 
 
 def test_get_json_raises_for_unexpected_http_error(httpretty):
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/opensafely/test",
+    register_uri(
+        httpretty,
+        "repos/opensafely/test",
         status=500,
-        body=json.dumps({"message": "Server error"}),
+        body={"message": "Server error"},
     )
 
     client = GithubClient(use_cache=False)
@@ -114,11 +113,10 @@ def test_get_json_raises_for_unexpected_http_error(httpretty):
 
 
 def test_get_repo(httpretty):
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/opensafely/test",
-        status=200,
-        body=json.dumps({"description": "A test repository"}),
+    register_uri(
+        httpretty,
+        "repos/opensafely/test",
+        body={"description": "A test repository"},
     )
 
     client = GithubClient(use_cache=False)
@@ -130,11 +128,11 @@ def test_get_repo(httpretty):
 
 
 def test_get_repo_not_found(httpretty):
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/opensafely/missing",
+    register_uri(
+        httpretty,
+        "repos/opensafely/missing",
         status=404,
-        body=json.dumps({"message": "Not Found"}),
+        body={"message": "Not Found"},
     )
 
     client = GithubClient(use_cache=False)
@@ -157,20 +155,19 @@ def test_get_repo_with_cache(httpretty, use_cache):
     client = GithubClient(use_cache=use_cache)
 
     # set up mock request with valid response and call it
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/test/test-cache",
-        status=200,
-        body=json.dumps({"name": "foo", "description": ""}),
+    register_uri(
+        httpretty,
+        "repos/test/test-cache",
+        body={"name": "foo", "description": ""},
     )
     client.get_repo("test", "test-cache")
 
     # re-mock the repos request to a 404, should raise an exception if called directly
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/test/test-cache",
+    register_uri(
+        httpretty,
+        "repos/test/test-cache",
         status=404,
-        body=json.dumps({"message": "Not found"}),
+        body={"message": "Not found"},
     )
 
     if use_cache:
@@ -184,11 +181,10 @@ def test_get_repo_with_cache(httpretty, use_cache):
 
 def test_clear_cache(httpretty):
     # Mock the requests.
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/test/foo",
-        status=200,
-        body=json.dumps({"name": "foo", "description": ""}),
+    register_uri(
+        httpretty,
+        "repos/test/foo",
+        body={"name": "foo", "description": ""},
     )
     httpretty.register_uri(httpretty.GET, "https://www.test.com/", status=200)
 
@@ -295,11 +291,15 @@ def test_get_last_updated_without_commits(httpretty):
         name="foo",
     )
 
-    httpretty.register_uri(
-        httpretty.GET,
-        "https://api.github.com/repos/test/foo/commits",
-        status=200,
-        body=json.dumps([]),
+    register_uri(
+        httpretty,
+        "repos/test/foo/commits",
+        queryparams={
+            "sha": "main",
+            "path": "test-folder/test-file.html",
+            "per_page": 1,
+        },
+        body=[],
     )
 
     with pytest.raises(
