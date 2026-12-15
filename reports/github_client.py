@@ -256,7 +256,7 @@ class GithubRepo:
         Args:
             path (str): path to the file in the repo
             ref (str): branch/tag/sha
-            number_of_commits (str): number of commits to return (default 1)
+            number_of_commits: number of commits to return (default 1)
 
         Returns:
             list of dicts: one for each commit
@@ -279,6 +279,9 @@ class GithubRepo:
             datetime: a datetime instance of the last commit's committed date
         """
         commits = self.get_commits_for_file(path, ref, number_of_commits=1)
+        if not commits:
+            raise GithubException(f"No commits found for '{path}' at ref '{ref}'")
+
         last_commit_date = commits[0]["commit"]["committer"]["date"]
         # GitHub returns UTC timestamps with a trailing Z; normalize it to an
         # explicit UTC offset so strptime can create an aware datetime with %z.
