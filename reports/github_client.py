@@ -141,14 +141,15 @@ class GithubRepo:
         Fetches the contents of a path and ref (branch/commit/tag)
 
         Args:
-            path (str): path to the file in the repo
+            path (str): path to the file or folder in the repo
             ref (str): branch/tag/sha
-            return_fetch_type (bool): Also return the fetch type, "content" or "blob"
-            use_git_blob (bool): Fetch the contents via git blob without trying to get
-            contents directly first
+            return_fetch_type (bool): If true, also return the fetch type, "contents" or "blob".
+            Defaults to false.
+            from_git_blob (bool): If true, fetch the contents via git blob without first requesting
+            the file from the contents endpoint. Defaults to False.
 
         Returns:
-             a single GithubContentFile if the path is a single file, or a list
+            a single GithubContentFile if the path is a single file, or a list
             of GithubContentFiles if the path is a folder
             Optionally returns the fetch type
 
@@ -183,7 +184,7 @@ class GithubRepo:
 
     def get_parent_contents(self, path, ref):
         """
-        Fetches the contents of the folder that contains `path`
+        Fetch the entries in the parent folder of a file or folder.
 
         Args:
             path (str): path to the file/folder in the repo
