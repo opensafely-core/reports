@@ -3,10 +3,9 @@ from base64 import b64encode
 from datetime import date
 
 import pytest
-from osgithub import GithubRepo
 
 from reports.github import GithubReport
-from reports.github_client import GithubClient, GithubException
+from reports.github_client import GithubClient, GithubException, GithubRepo
 
 from ..factories import ReportFactory
 
