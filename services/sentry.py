@@ -1,8 +1,10 @@
+import logging
+
 import sentry_sdk
 import structlog
 from environs import Env
 from sentry_sdk.integrations.django import DjangoIntegration
-from sentry_sdk.integrations.logging import ignore_logger
+from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger_for_events
 
 
 env = Env()
@@ -21,12 +23,25 @@ def initialise_sentry():
     if dsn is None:
         return
 
-    ignore_logger("django_structlog")
-    ignore_logger("django_structlog.middlewares.request")
+    ignore_logger_for_events("django_structlog")
+    ignore_logger_for_events("django_structlog.middlewares.request")
 
     sentry_sdk.init(
         dsn,
         environment=environment,
-        integrations=[DjangoIntegration()],
-        send_default_pii=True,
+        integrations=[
+            DjangoIntegration(cache_spans=False),
+            LoggingIntegration(
+                # Send ERROR and higher as events for triage,
+                # keep INFO and higher as breadcrumbs for context,
+                # and leave standalone Sentry Logs disabled.
+                level=None,
+                event_level=logging.ERROR,
+                breadcrumb_level=logging.INFO,
+            ),
+        ],
+        # Keep automatic stack traces off for plain log events
+        attach_stacktrace=False,
+        # Keep scrubbing local variables whose names match Sentry's denylist
+        data_collection={"stack_frame_variables": {"mode": "denylist"}},
     )
