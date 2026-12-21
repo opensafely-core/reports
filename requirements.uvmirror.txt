@@ -28,7 +28,7 @@ charset-normalizer==3.5.3
 colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
 coverage==7.18.0
-distlib==0.4.4
+distlib==0.4.5
     # via virtualenv
 dj-database-url==3.1.2
     # via environs
@@ -52,18 +52,18 @@ django-extensions==4.1
     # via reports
 django-ipware==9.0.1
     # via django-structlog
-django-permissions-policy==4.34.0
+django-permissions-policy==4.35.0
     # via reports
 django-structlog==11.0.0
     # via reports
 django-vite==3.2.0
     # via reports
-environs==15.2.0
+environs==15.3.0
     # via reports
 factory-boy==3.3.3
 faker==40.69.0
     # via factory-boy
-filelock==4.3.3
+filelock==4.5.3
     # via
     #   python-discovery
     #   virtualenv
@@ -78,7 +78,7 @@ gunicorn==27.0.1
 httpretty==1.1.4
 identify==2.6.20
     # via pre-commit
-idna==3.21
+idna==3.22
     # via
     #   requests
     #   url-normalize
@@ -103,7 +103,7 @@ packaging==26.4
     #   django-csp
     #   pytest
     #   virtualenv
-platformdirs==4.14.9
+platformdirs==4.14.10
     # via
     #   requests-cache
     #   virtualenv
@@ -119,12 +119,12 @@ pytest==9.2.0
     #   pytest-freezer
     #   pytest-mock
 pytest-django==4.14.0
-pytest-env==1.9.0
+pytest-env==1.10.2
 pytest-freezer==0.4.9
 pytest-mock==3.17.0
 python-dateutil==4.0.0
     # via freezegun
-python-discovery==1.9.10
+python-discovery==1.9.12
     # via virtualenv
 python-dotenv==1.2.4
     # via
@@ -142,14 +142,14 @@ requests-cache==1.3.3
     # via
     #   osgithub
     #   reports
-ruff==0.17.6
-sentry-sdk==3.0.2
+ruff==0.17.7
+sentry-sdk==3.1.0
     # via reports
 six==1.17.0
     # via
     #   furl
     #   orderedmultidict
-soupsieve==4.1.4
+soupsieve==4.1.5
     # via beautifulsoup4
 sqlparse==0.6.1
     # via django
@@ -171,7 +171,7 @@ urllib3==2.8.0
     #   requests
     #   requests-cache
     #   sentry-sdk
-virtualenv==21.16.0
+virtualenv==21.17.5
     # via pre-commit
 whitenoise==6.12.0
     # via reports
