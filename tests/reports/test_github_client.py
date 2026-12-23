@@ -470,8 +470,6 @@ def test_github_repo_get_contents_from_git_blob(httpretty):
 
     # get the git blob
     response_json = {
-        "name": "test-file.html",
-        "path": "test-folder/test-file.html",
         "sha": "abcd1234",
         "size": 1234,
         "encoding": "base64",
@@ -495,7 +493,6 @@ def test_github_repo_get_contents_from_git_blob(httpretty):
     content_file = repo.get_contents(
         "test-folder/test-file.html", "main", from_git_blob=True
     )
-    assert content_file.name == "test-file.html"
     # decoded content retrieves the original str contents
     assert content_file.decoded_content == str_content
 
@@ -558,8 +555,6 @@ def test_github_repo_get_contents_too_large_file(httpretty):
         "repos/test/foo/git/blobs/abcd1234",
         status=200,
         body={
-            "name": "test-file.html",
-            "path": "test-folder/test-file.html",
             "sha": "abcd1234",
             "size": 1234,
             "encoding": "base64",

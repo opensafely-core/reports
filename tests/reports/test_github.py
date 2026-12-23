@@ -80,7 +80,7 @@ def test_get_large_html_from_github(bennett_org, httpretty):
         </html>
     """
     # Mock the github requests
-    # /contents on the too-large file returns a 403
+    # /contents on the too-large file returns a 200 with an empty content field
     httpretty.register_uri(
         httpretty.GET,
         "https://api.github.com/repos/opensafely/test/contents/foo.html?ref=main",
@@ -116,8 +116,6 @@ def test_get_large_html_from_github(bennett_org, httpretty):
         status=200,
         body=json.dumps(
             {
-                "name": "foo.html",
-                "path": "foo.html",
                 "sha": "abcd1234",
                 "size": 1234,
                 "encoding": "base64",
