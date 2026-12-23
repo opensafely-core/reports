@@ -230,9 +230,15 @@ class GithubRepo:
 
         Returns:
             dict: The Git blob response from GitHub.
+
+        Raises:
+            GithubException: If the file isn't found in its parent folder.
         """
         # Find the file in the parent folder whose name matches the file we want
         matching_content_file = self.get_matching_file_from_parent_contents(path, ref)
+        if matching_content_file is None:
+            raise GithubException(f"File '{path}' not found at ref '{ref}'")
+
         blob = self.get_git_blob(matching_content_file.sha)
         return blob
 

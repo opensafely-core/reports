@@ -647,6 +647,30 @@ def test_get_contents_from_git_blob(httpretty):
     assert result == blob_response
 
 
+def test_get_contents_from_git_blob_when_file_is_missing(httpretty):
+    repo = GithubRepo(
+        client=GithubClient(use_cache=False),
+        owner="test",
+        name="foo",
+    )
+
+    register_uri(
+        httpretty,
+        "repos/test/foo/contents/test-folder",
+        queryparams={"ref": "main"},
+        body=[{"name": "another.html", "sha": "abcd1234"}],
+    )
+
+    with pytest.raises(
+        GithubException,
+        match="File 'test-folder/report.html' not found at ref 'main'",
+    ):
+        repo.get_contents_from_git_blob("test-folder/report.html", "main")
+
+    # Only the parent-folder request should be made.
+    assert len(httpretty.latest_requests()) == 1
+
+
 def test_get_git_blob(httpretty):
     repo = GithubRepo(
         client=GithubClient(use_cache=False),
