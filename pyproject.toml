@@ -42,7 +42,7 @@ dev = [
 
 [tool.uv]
 required-version = ">=0.13"
-exclude-newer = "2026-12-14T00:00:00Z"
+exclude-newer = "2026-12-21T00:00:00Z"
 exclude-newer-package = { certifi = false }
 
 [tool.coverage.run]
